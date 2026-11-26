@@ -19,6 +19,17 @@ function refrescar(): void {
   revalidatePath("/relaciones-laborales");
   // Horarios decide qué se puede publicar según estas fechas.
   revalidatePath("/turnos");
+  revalidatePath("/asistencias");
+  revalidatePath("/periodos");
+  revalidatePath("/pagos");
+}
+
+export async function corregirRelacionConfirmadaDesdeFormulario(estadoAnterior: EstadoDeFormularioDeRelacionLaboral, formData: FormData): Promise<EstadoDeFormularioDeRelacionLaboral> {
+  return ejecutar(estadoAnterior, () => casosDeUso().corregirConfirmada({
+    relacionId: texto(formData, "relacionId"), ingreso: texto(formData, "ingreso"),
+    cese: String(formData.get("cese") ?? "").trim() || null,
+    motivo: texto(formData, "motivo"), revisionEsperada: Number(texto(formData, "revision")),
+  }), "No se pudo corregir la relación laboral.");
 }
 
 async function ejecutar(estadoAnterior: EstadoDeFormularioDeRelacionLaboral, operacion: () => Promise<void>, mensajeDeError: string): Promise<EstadoDeFormularioDeRelacionLaboral> {

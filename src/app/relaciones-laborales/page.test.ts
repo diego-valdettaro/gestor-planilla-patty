@@ -11,6 +11,7 @@ vi.mock("@/relaciones-laborales/servicio", () => ({
   get repositorioDeRelacionesLaborales() { return simulacro.repositorio; },
 }));
 vi.mock("./formularios", () => ({
+  FormularioDeCorreccion: () => createElement("button", undefined, "Corregir relación"),
   FormularioDeIngreso: ({ colaboradores }: { colaboradores: Array<{ dni: string }> }) => createElement("output", undefined, `ingreso:${colaboradores.map(({ dni }) => dni).join(",")}`),
   ConfirmacionDeFecha: ({ etiqueta }: { etiqueta: string }) => createElement("button", undefined, etiqueta),
   FormularioDeFecha: ({ etiquetaDelBoton }: { etiquetaDelBoton: string }) => createElement("output", undefined, etiquetaDelBoton),

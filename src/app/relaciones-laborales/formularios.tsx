@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useId, useRef } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 
-import { confirmarCeseDesdeFormulario, confirmarIngresoDesdeFormulario, corregirIngresoDesdeFormulario, registrarCeseDesdeFormulario, registrarIngresoDesdeFormulario, type EstadoDeFormularioDeRelacionLaboral } from "./actions";
+import type { RelacionConPersona } from "@/relaciones-laborales/gestionar-relaciones-laborales";
+import { confirmarCeseDesdeFormulario, confirmarIngresoDesdeFormulario, corregirIngresoDesdeFormulario, corregirRelacionConfirmadaDesdeFormulario, registrarCeseDesdeFormulario, registrarIngresoDesdeFormulario, type EstadoDeFormularioDeRelacionLaboral } from "./actions";
 
 const estadoInicial: EstadoDeFormularioDeRelacionLaboral = {};
 
@@ -80,4 +81,27 @@ export function ConfirmacionDeFecha({ relacionId, campo, etiqueta, titulo, descr
       </section>
     </dialog>
   </form>;
+}
+
+export function FormularioDeCorreccion({ relacion }: { relacion: RelacionConPersona }) {
+  const [estado, accion, pendiente] = useActionState(corregirRelacionConfirmadaDesdeFormulario, estadoInicial);
+  const [resumen, mostrarResumen] = useState<{ ingreso: string; cese: string; motivo: string }>();
+  const dialogo = useRef<HTMLDialogElement>(null);
+  const boton = useRef<HTMLButtonElement>(null);
+  const tituloId = useId();
+  useEffect(() => { if (estado.listo) dialogo.current?.close(); }, [estado.listo]);
+  return <>
+    <button aria-label={`Corregir relación laboral de ${relacion.nombre}`} className="boton-secundario" ref={boton} onClick={() => { mostrarResumen(undefined); dialogo.current?.showModal(); }} type="button">Corregir relación</button>
+    <dialog aria-labelledby={tituloId} className="dialogo-confirmacion" ref={dialogo} onClose={() => boton.current?.focus()}>
+      <form action={accion} className="formulario-dialogo" onSubmit={(evento) => { if (!resumen) { evento.preventDefault(); const datos = new FormData(evento.currentTarget); mostrarResumen({ ingreso: String(datos.get("ingreso")), cese: String(datos.get("cese") ?? ""), motivo: String(datos.get("motivo")) }); } }}>
+        <h2 id={tituloId}>{resumen ? "Confirmar corrección de relación laboral" : `Corregir relación de ${relacion.nombre}`}</h2>
+        <input name="relacionId" type="hidden" value={relacion.id} /><input name="revision" type="hidden" value={relacion.revision ?? 0} />
+        {!resumen && <><label>Fecha de ingreso<input defaultValue={relacion.ingreso} name="ingreso" required type="date" /></label>{relacion.ceseConfirmado ? <label>Fecha de cese<input defaultValue={relacion.cese ?? ""} name="cese" required type="date" /></label> : <input name="cese" type="hidden" value={relacion.cese ?? ""} />}<label>Motivo de la corrección<textarea maxLength={500} name="motivo" required rows={3} /></label></>}
+        {resumen && <section aria-label="Resumen de la corrección"><p>{relacion.nombre}</p><p>Ingreso: {relacion.ingreso} → {resumen.ingreso}</p><p>Motivo: {resumen.motivo}</p><p>Las fechas confirmadas y las marcas se conservan; una fecha cerrada requiere reapertura.</p></section>}
+        {estado.error && <p className="mensaje-operacion error" role="alert">{estado.error}</p>}
+        <div className="acciones-dialogo"><button className="boton-secundario" onClick={() => dialogo.current?.close()} type="button">Cancelar</button>{resumen && <button className="boton-secundario" onClick={() => mostrarResumen(undefined)} type="button">Volver a editar</button>}<button className="boton-principal" disabled={pendiente} type="submit">{resumen ? "Guardar corrección" : "Revisar corrección"}</button></div>
+      </form>
+    </dialog>
+    {estado.listo && <span className="mensaje-operacion listo" role="status">Corrección guardada.</span>}
+  </>;
 }
