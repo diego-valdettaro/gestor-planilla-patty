@@ -14,6 +14,7 @@ import {
   confirmarCeseDesdeFormulario,
   confirmarIngresoDesdeFormulario,
   corregirIngresoDesdeFormulario,
+  corregirRelacionConfirmadaDesdeFormulario,
   registrarCeseDesdeFormulario,
   registrarIngresoDesdeFormulario,
 } from "./actions";
@@ -66,6 +67,17 @@ describe("acciones de Relaciones laborales (borde del servidor)", () => {
 
     expect(await corregirIngresoDesdeFormulario({}, formulario({ relacionId: contexto.relaciones[0].id, fecha: "2026-03-09" }))).toEqual({ listo: 1 });
     expect(contexto.relaciones[0].ingreso).toBe("2026-03-09");
+  });
+
+  it("recibe las fechas y el motivo al guardar una corrección confirmada", async () => {
+    simulacro.actor.mockResolvedValue(recursosHumanos);
+    await registrarIngresoDesdeFormulario({}, formulario({ dni: ANA, ingreso: "2026-03-02" }));
+    const { id } = contexto.relaciones[0];
+    await confirmarIngresoDesdeFormulario({}, formulario({ relacionId: id }));
+
+    expect(await corregirRelacionConfirmadaDesdeFormulario({}, formulario({ relacionId: id, ingreso: "2026-03-01", cese: "", motivo: "Fecha digitada incorrectamente", revision: "0" }))).toEqual({ listo: 1 });
+    expect(contexto.relaciones[0]).toMatchObject({ ingreso: "2026-03-01", ingresoConfirmado: true, revision: 1 });
+    expect(contexto.correcciones).toMatchObject([{ motivo: "Fecha digitada incorrectamente", responsableId: "rrhh-1" }]);
   });
 
   it.each([
