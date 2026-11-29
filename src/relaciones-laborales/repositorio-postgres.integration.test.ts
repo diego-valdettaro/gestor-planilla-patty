@@ -15,6 +15,7 @@ import { diasDeLaSemana, inicioDeSemana } from "@/turnos/semana";
 import {
   confirmarCese,
   confirmarIngreso,
+  corregirFechasConfirmadas,
   consultarPersonasConRelacionVigente,
   registrarCese,
   registrarIngreso,
@@ -175,5 +176,26 @@ describe.skipIf(!databaseUrl)("relaciones laborales (integración PostgreSQL)", 
       const asistencias = await db.select({ fecha: schema.asistenciasEsperadas.fecha }).from(schema.asistenciasEsperadas).where(eq(schema.asistenciasEsperadas.dni, beto));
       expect(asistencias.map(({ fecha }) => fecha).sort()).toEqual(dias.slice(2));
     });
+  });
+
+  it("rechaza ampliar o reducir una relación cuando el intervalo afectado pertenece a un período cerrado", async () => {
+    const dni = dniDePrueba();
+    await db.insert(schema.colaboradores).values({ dni, nombre: `Persona cerrada ${dni}`, sede, grupo, activo: true });
+    const relacion = await registrarIngreso(relaciones, recursosHumanos, { dni, ingreso: dias[1] });
+    await confirmarIngreso(relaciones, recursosHumanos, relacion.id);
+    try {
+      await db.update(schema.periodosPlanilla).set({ estado: "cerrado" }).where(eq(schema.periodosPlanilla.inicio, dias[0]));
+      await expect(corregirFechasConfirmadas(relaciones, recursosHumanos, {
+        relacionId: relacion.id, ingreso: dias[0], cese: null, motivo: "Ampliación hacia cierre", revisionEsperada: 0,
+      })).rejects.toThrow("período cerrado");
+      await expect(corregirFechasConfirmadas(relaciones, recursosHumanos, {
+        relacionId: relacion.id, ingreso: dias[2], cese: null, motivo: "Reducción en cierre", revisionEsperada: 0,
+      })).rejects.toThrow("período cerrado");
+      expect(await relaciones.buscar(relacion.id)).toMatchObject({ ingreso: dias[1], revision: 0 });
+    } finally {
+      await db.update(schema.periodosPlanilla).set({ estado: "abierto" }).where(eq(schema.periodosPlanilla.inicio, dias[0]));
+      await db.delete(schema.relacionesLaborales).where(eq(schema.relacionesLaborales.id, relacion.id));
+      await db.delete(schema.colaboradores).where(eq(schema.colaboradores.dni, dni));
+    }
   });
 });

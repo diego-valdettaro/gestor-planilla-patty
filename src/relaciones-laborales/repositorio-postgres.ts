@@ -71,7 +71,7 @@ class AlmacenPostgresDeRelaciones implements AlmacenDeRelaciones {
       const [finalizada] = await this.db.select({ mes: schema.versionesDePago.mesDePago }).from(schema.versionesDePago)
         .where(and(lte(schema.versionesDePago.corteInicio, rango.hasta), gte(schema.versionesDePago.corteFin, rango.desde))).limit(1);
       if (finalizada) throw new Error(`La corrección afecta la preliquidación finalizada de ${finalizada.mes}. Requiere revisión de Finanzas; esta acción no modifica pagos finalizados.`);
-      await invalidarAprobacionesDeAsistencia(this.db, { dnis: [correccion.antes.dni], ...rango, motivo: `Se corrigieron las fechas de la relación laboral: ${correccion.motivo}` });
+      await invalidarAprobacionesDeAsistencia(this.db, { dnis: [correccion.antes.dni], ...rango, motivo: `Se corrigieron las fechas de la relación laboral: ${correccion.motivo}`, protegerFechasCerradas: true });
     }
     const [actual] = await this.db.select(columnas).from(relacionesLaborales).where(eq(relacionesLaborales.id, correccion.relacionId));
     if (!actual || actual.revision !== (correccion.antes.revision ?? 0) || actual.ingreso !== correccion.antes.ingreso || actual.cese !== correccion.antes.cese) throw new Error("La relación cambió. Recargue antes de corregirla.");
