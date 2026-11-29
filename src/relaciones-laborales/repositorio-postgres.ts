@@ -2,11 +2,10 @@ import { and, asc, desc, eq, gte, lte, or } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
 import * as schema from "@/db/schema";
-import { colaboradores, relacionesLaborales } from "@/db/schema";
+import { colaboradores, constanciasDePago, relacionesLaborales, versionesDePago } from "@/db/schema";
 import { bloquearPeriodos, invalidarAprobacionesDeAsistencia, SIN_FIN } from "@/periodos/aprobaciones";
 
 import { rangosDeVigenciaCorregidos, type AlmacenDeRelaciones, type CorreccionDeRelacion, type RelacionConPersona, type RepositorioDeRelacionesLaborales } from "./gestionar-relaciones-laborales";
-import { desplazarFecha } from "@/turnos/semana";
 import { vigenciasConfirmadas, type RelacionLaboral, type Vigencia } from "./vigencia";
 
 type Db = NodePgDatabase<typeof schema>;
@@ -68,9 +67,10 @@ class AlmacenPostgresDeRelaciones implements AlmacenDeRelaciones {
   async aplicarCorreccionConfirmada(correccion: CorreccionDeRelacion): Promise<void> {
     const rangos = rangosDeVigenciaCorregidos(correccion.antes, correccion.despues);
     for (const rango of rangos) {
-      const [finalizada] = await this.db.select({ mes: schema.versionesDePago.mesDePago }).from(schema.versionesDePago)
-        .where(and(lte(schema.versionesDePago.corteInicio, rango.hasta), gte(schema.versionesDePago.corteFin, rango.desde))).limit(1);
-      if (finalizada) throw new Error(`La corrección afecta la preliquidación finalizada de ${finalizada.mes}. Requiere revisión de Finanzas; esta acción no modifica pagos finalizados.`);
+      const [pagada] = await this.db.select({ mes: versionesDePago.mesDePago }).from(versionesDePago)
+        .innerJoin(constanciasDePago, eq(constanciasDePago.mesDePago, versionesDePago.mesDePago))
+        .where(and(lte(versionesDePago.corteInicio, rango.hasta), gte(versionesDePago.corteFin, rango.desde))).limit(1);
+      if (pagada) throw new Error(`La corrección afecta el pago realizado confirmado de ${pagada.mes}. Requiere revisión de Finanzas; esta acción no modifica meses pagados.`);
       await invalidarAprobacionesDeAsistencia(this.db, { dnis: [correccion.antes.dni], ...rango, motivo: `Se corrigieron las fechas de la relación laboral: ${correccion.motivo}`, protegerFechasCerradas: true });
     }
     const [actual] = await this.db.select(columnas).from(relacionesLaborales).where(eq(relacionesLaborales.id, correccion.relacionId));
