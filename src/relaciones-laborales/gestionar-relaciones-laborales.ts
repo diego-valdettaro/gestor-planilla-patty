@@ -1,6 +1,7 @@
 import type { Actor } from "@/autenticacion/permisos";
 import { exigir, puedeConsultarRelacionesLaborales, puedeGestionarRelacionesLaborales } from "@/autenticacion/permisos";
 import { validarDni } from "@/colaboradores/registrar-colaborador";
+import { desplazarFecha } from "@/turnos/semana";
 
 import { formatearFechaDeRelacion, seSuperponeConElRango, vigenciasConfirmadas, type RelacionLaboral } from "./vigencia";
 
@@ -22,11 +23,13 @@ export interface AlmacenDeRelaciones {
   confirmarIngreso(id: string, responsableId: string, confirmadoEn: Date): Promise<void>;
   actualizarCese(id: string, cese: string): Promise<void>;
   confirmarCese(id: string, responsableId: string, confirmadoEn: Date): Promise<void>;
+  aplicarCorreccionConfirmada(correccion: CorreccionDeRelacion): Promise<void>;
 }
 
 export interface RepositorioDeRelacionesLaborales extends AlmacenDeRelaciones {
   buscarColaborador(dni: string): Promise<(PersonaDeRelacion & { dni: string }) | undefined>;
   listarConPersona(): Promise<RelacionConPersona[]>;
+  listarCorrecciones(): Promise<CorreccionDeRelacion[]>;
   /** Serializa las operaciones de una misma persona para que dos relaciones suyas nunca se solapen. */
   ejecutarSobreColaborador<T>(dni: string, operacion: (almacen: AlmacenDeRelaciones) => Promise<T>): Promise<T>;
 }
@@ -210,4 +213,51 @@ export async function consultarPersonasConRelacionVigente(
   return [...porDni.values()]
     .map((persona) => ({ ...persona, relaciones: persona.relaciones.sort((a, b) => a.ingreso.localeCompare(b.ingreso)) }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre));
+}
+
+export interface CorreccionDeRelacion {
+  responsable?: string;
+  relacionId: string;
+  antes: RelacionLaboral;
+  despues: RelacionLaboral;
+  motivo: string;
+  responsableId: string;
+  registradaEn: Date;
+}
+
+export function rangosDeVigenciaCorregidos(antes: RelacionLaboral, despues: RelacionLaboral): Array<{ desde: string; hasta: string }> {
+  const rangos: Array<{ desde: string; hasta: string }> = [];
+  if (antes.ingreso !== despues.ingreso) {
+    const [menor, mayor] = [antes.ingreso, despues.ingreso].sort();
+    rangos.push({ desde: menor, hasta: desplazarFecha(mayor, -1) });
+  }
+  if (antes.ceseConfirmado && antes.cese && despues.cese && antes.cese !== despues.cese) {
+    const [menor, mayor] = [antes.cese, despues.cese].sort();
+    rangos.push({ desde: desplazarFecha(menor, 1), hasta: mayor });
+  }
+  return rangos;
+}
+
+export async function corregirFechasConfirmadas(
+  repositorio: RepositorioDeRelacionesLaborales,
+  actor: Actor,
+  solicitud: { relacionId: string; ingreso: string; cese: string | null; motivo: string; revisionEsperada: number },
+): Promise<void> {
+  exigirPermisoParaGestionar(actor);
+  validarFechaDeRelacion(solicitud.ingreso, "ingreso");
+  if (solicitud.cese !== null) validarFechaDeRelacion(solicitud.cese, "cese");
+  const motivo = solicitud.motivo.trim();
+  if (!motivo || motivo.length > 500) throw new Error("Escriba un motivo de corrección de hasta 500 caracteres.");
+  if (!Number.isInteger(solicitud.revisionEsperada) || solicitud.revisionEsperada < 0) throw new Error("Recargue la relación antes de corregirla.");
+  await sobreRelacion(repositorio, solicitud.relacionId, async (almacen, relacion) => {
+    if (!relacion.ingresoConfirmado) throw new Error("Corrija el ingreso pendiente desde su formulario y confírmelo primero.");
+    if ((relacion.revision ?? 0) !== solicitud.revisionEsperada) throw new Error("La relación cambió mientras la editaba. Recargue y revise las fechas actuales.");
+    if (!relacion.ceseConfirmado && solicitud.cese !== relacion.cese) throw new Error("Registre o corrija el cese pendiente desde su formulario antes de confirmarlo.");
+    if (relacion.ceseConfirmado && solicitud.cese === null) throw new Error("Esta acción corrige la fecha de cese; no retira un cese confirmado.");
+    if (solicitud.cese !== null && solicitud.ingreso > solicitud.cese) throw new Error("El ingreso no puede ser posterior al cese.");
+    if (relacion.ingreso === solicitud.ingreso && relacion.cese === solicitud.cese) throw new Error("No hay fechas modificadas para guardar.");
+    verificarQueNoSeSolape({ ingreso: solicitud.ingreso, cese: solicitud.cese }, await otrasRelacionesDe(almacen, relacion));
+    const despues = { ...relacion, ingreso: solicitud.ingreso, cese: solicitud.cese, revision: (relacion.revision ?? 0) + 1 };
+    await almacen.aplicarCorreccionConfirmada({ relacionId: relacion.id, antes: { ...relacion }, despues, motivo, responsableId: actor.id, registradaEn: new Date() });
+  });
 }

@@ -44,12 +44,24 @@ export const relacionesLaborales = pgTable("relaciones_laborales", {
   ingresoConfirmadoEn: timestamp("ingreso_confirmado_en", { withTimezone: true }),
   ceseConfirmadoPorId: uuid("cese_confirmado_por_id").references(() => cuentasLocales.id),
   ceseConfirmadoEn: timestamp("cese_confirmado_en", { withTimezone: true }),
+  revision: integer("revision").notNull().default(0),
   registradaPorId: uuid("registrada_por_id").notNull().references(() => cuentasLocales.id),
   registradaEn: timestamp("registrada_en", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   index("relaciones_laborales_dni").on(table.dni, table.ingreso),
   uniqueIndex("relaciones_laborales_una_sin_cese_por_dni").on(table.dni).where(sql`${table.cese} IS NULL`),
 ]);
+
+export const correccionesDeRelacionesLaborales = pgTable("correcciones_relaciones_laborales", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  relacionId: uuid("relacion_id").notNull().references(() => relacionesLaborales.id),
+  revision: integer("revision").notNull(),
+  antes: jsonb("antes").$type<import("@/relaciones-laborales/vigencia").RelacionLaboral>().notNull(),
+  despues: jsonb("despues").$type<import("@/relaciones-laborales/vigencia").RelacionLaboral>().notNull(),
+  motivo: text("motivo").notNull(),
+  responsableId: uuid("responsable_id").notNull().references(() => cuentasLocales.id),
+  registradaEn: timestamp("registrada_en", { withTimezone: true }).notNull(),
+}, table => [uniqueIndex("correcciones_relaciones_revision").on(table.relacionId, table.revision)]);
 
 export const sedes = pgTable("sedes", {
   id: uuid("id").primaryKey().defaultRandom(),

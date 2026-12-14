@@ -2,6 +2,7 @@
 // confirmó: un ingreso sin confirmar no abre la relación y un cese sin confirmar no la cierra.
 
 export interface RelacionLaboral {
+  revision?: number;
   id: string;
   dni: string;
   ingreso: string;

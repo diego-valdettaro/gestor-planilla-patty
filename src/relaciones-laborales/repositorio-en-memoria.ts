@@ -12,6 +12,7 @@ export function crearRepositorioEnMemoria() {
     [BETO, { dni: BETO, nombre: "Beto Ruiz", grupo: "Taller" }],
   ]);
   const relaciones: RelacionConPersona[] = [];
+  const correcciones: import("./gestionar-relaciones-laborales").CorreccionDeRelacion[] = [];
   const almacen: AlmacenDeRelaciones = {
     listarDelColaborador: async (dni) => relaciones.filter((relacion) => relacion.dni === dni),
     buscar: async (id) => relaciones.find((relacion) => relacion.id === id),
@@ -24,12 +25,14 @@ export function crearRepositorioEnMemoria() {
     confirmarIngreso: async (id) => { relaciones.find((relacion) => relacion.id === id)!.ingresoConfirmado = true; },
     actualizarCese: async (id, cese) => { relaciones.find((relacion) => relacion.id === id)!.cese = cese; },
     confirmarCese: async (id) => { relaciones.find((relacion) => relacion.id === id)!.ceseConfirmado = true; },
+    aplicarCorreccionConfirmada: async (correccion) => { Object.assign(relaciones.find((relacion) => relacion.id === correccion.relacionId)!, correccion.despues); correcciones.push(correccion); },
   };
   const repositorio: RepositorioDeRelacionesLaborales = {
     ...almacen,
     buscarColaborador: async (dni) => personas.get(dni),
     listarConPersona: async () => relaciones,
+    listarCorrecciones: async () => correcciones,
     ejecutarSobreColaborador: async (_dni, operacion) => operacion(almacen),
   };
-  return { repositorio, relaciones };
+  return { repositorio, relaciones, correcciones };
 }

@@ -9,7 +9,7 @@ import { repositorioDeRelacionesLaborales } from "@/relaciones-laborales/servici
 import { estaVigenteEn, formatearFechaDeRelacion, vigenciasConfirmadas } from "@/relaciones-laborales/vigencia";
 
 import { PestanasDePersonal } from "../personal/pestanas-de-personal";
-import { ConfirmacionDeFecha, FormularioDeFecha, FormularioDeIngreso } from "./formularios";
+import { ConfirmacionDeFecha, FormularioDeCorreccion, FormularioDeFecha, FormularioDeIngreso } from "./formularios";
 import { SinPermiso } from "../sin-permiso";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +28,7 @@ export default async function PaginaDeRelacionesLaborales({ searchParams }: { se
   const desde = parametros.desde || hoy;
   const hasta = parametros.hasta || undefined;
 
-  const [relaciones, colaboradores] = await Promise.all([casosDeUso.listar(), puedeGestionar ? repositorioDeColaboradores.listar() : Promise.resolve([])]);
+  const [relaciones, colaboradores, correcciones] = await Promise.all([casosDeUso.listar(), puedeGestionar ? repositorioDeColaboradores.listar() : Promise.resolve([]), repositorioDeRelacionesLaborales.listarCorrecciones()]);
   let vigentes: PersonaConRelacionVigente[] = [];
   let errorDeConsulta: string | undefined;
   try {
@@ -56,8 +56,12 @@ export default async function PaginaDeRelacionesLaborales({ searchParams }: { se
         <td><span className="fecha-con-estado">{formatearFechaDeRelacion(relacion.ingreso)} <span className={relacion.ingresoConfirmado ? "insignia ok" : "insignia aviso"}>{relacion.ingresoConfirmado ? "Confirmado" : "Por confirmar"}</span></span></td>
         <td>{relacion.cese ? <span className="fecha-con-estado">{formatearFechaDeRelacion(relacion.cese)} <span className={relacion.ceseConfirmado ? "insignia ok" : "insignia aviso"}>{relacion.ceseConfirmado ? "Confirmado" : "Por confirmar"}</span></span> : "—"}</td>
         <td>{estadoDe(relacion, hoy)}</td>
-        {puedeGestionar && <td><span className="acciones-configuracion">{acciones(relacion)}</span></td>}
+        {puedeGestionar && <td><span className="acciones-configuracion">{acciones(relacion)}{relacion.ingresoConfirmado && <FormularioDeCorreccion relacion={relacion} />}</span></td>}
       </tr>)}</tbody></table></div> : <section className="estado-vacio"><h3>Todavía no hay relaciones laborales</h3><p>{puedeGestionar ? "Registre el ingreso de un colaborador con el formulario de arriba." : "Recursos Humanos las registra y confirma."}</p></section>}
+    </section>
+
+    <section className="tile panel"><h2>Historial de correcciones</h2>
+      {correcciones.length ? <div className="panel-tabla"><table><thead><tr><th>Colaborador</th><th>Antes</th><th>Después</th><th>Motivo</th><th>Responsable</th><th>Fecha</th></tr></thead><tbody>{correcciones.map((correccion) => <tr key={`${correccion.relacionId}:${correccion.despues.revision}`}><td>{relaciones.find((relacion) => relacion.id === correccion.relacionId)?.nombre ?? correccion.antes.dni}</td><td>Ingreso: {formatearFechaDeRelacion(correccion.antes.ingreso)}<br />Cese: {correccion.antes.cese ? formatearFechaDeRelacion(correccion.antes.cese) : "Sin cese"}</td><td>Ingreso: {formatearFechaDeRelacion(correccion.despues.ingreso)}<br />Cese: {correccion.despues.cese ? formatearFechaDeRelacion(correccion.despues.cese) : "Sin cese"}</td><td>{correccion.motivo}</td><td>{correccion.responsable ?? correccion.responsableId}</td><td>{new Intl.DateTimeFormat("es-PE", { dateStyle: "short", timeStyle: "short", timeZone: "America/Lima" }).format(correccion.registradaEn)}</td></tr>)}</tbody></table></div> : <p>Todavía no hay correcciones de fechas confirmadas.</p>}
     </section>
 
     <section className="tile panel">
@@ -93,5 +97,5 @@ function acciones(relacion: RelacionConPersona) {
     <FormularioDeFecha campo="cese" etiquetaDelBoton="Corregir cese" minimo={relacion.ingreso} nombreDeLaPersona={relacion.nombre} relacionId={relacion.id} valorInicial={relacion.cese} />
     <ConfirmacionDeFecha campo="cese" descripcion={`Se confirma que la relación laboral de ${relacion.nombre} termina el ${formatearFechaDeRelacion(relacion.cese)}. El gerente no podrá publicar horarios después de esa fecha. Después no podrá corregirse.`} etiqueta="Confirmar cese" relacionId={relacion.id} titulo={`¿Confirmar el cese de ${relacion.nombre}?`} />
   </>;
-  return <span className="pista-configuracion">Sin acciones pendientes</span>;
+  return null;
 }

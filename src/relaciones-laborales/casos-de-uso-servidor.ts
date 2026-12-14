@@ -1,6 +1,7 @@
 import type { SesionDelServidor } from "@/colaboradores/casos-de-uso-servidor";
 
 import {
+  corregirFechasConfirmadas,
   confirmarCese,
   confirmarIngreso,
   consultarPersonasConRelacionVigente,
@@ -17,6 +18,9 @@ import {
 /** Casos de uso de relaciones laborales con el actor tomado de la sesión del servidor. */
 export function crearCasosDeUsoDeRelacionesLaborales(repositorio: RepositorioDeRelacionesLaborales, sesion: SesionDelServidor) {
   return {
+    async corregirConfirmada(solicitud: Parameters<typeof corregirFechasConfirmadas>[2]): Promise<void> {
+      await corregirFechasConfirmadas(repositorio, await sesion.obtenerActorActual(), solicitud);
+    },
     async registrarIngreso(solicitud: { dni: string; ingreso: string }): Promise<RelacionLaboral> {
       return registrarIngreso(repositorio, await sesion.obtenerActorActual(), solicitud);
     },
